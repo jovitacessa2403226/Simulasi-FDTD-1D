@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulasi FDTD 1D - Perambatan Gelombang EM pada 3 Medium</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 20px; background: #f5f7fa; color: #1f2937; display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 1000px; background: #ffffff; border-radius: 12px; padding: 20px 24px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); }
+    h1 { margin: 0 0 4px 0; font-size: 1.25rem; text-align: center; }
+    h2 { font-size: 1.05rem; margin: 22px 0 6px 0; }
+    .subtitle { text-align: center; font-size: 0.9rem; color: #4b5563; margin-bottom: 14px; }
+    canvas { width: 100%; height: auto; display: block; border: 1px solid #d1d5db; border-radius: 8px; background: #ffffff; }
+    .controls { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; }
+    .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+    .btn-primary { background: #0052cc; color: #fff; }
+    .btn-primary:hover { background: #003d99; }
+    .btn-secondary { background: #e5e7eb; color: #1f2937; }
+    .btn-secondary:hover { background: #d1d5db; }
+    select { padding: 7px 8px; border-radius: 6px; border: 1px solid #d1d5db; font-size: 0.85rem; }
+    .sliders { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+    .slider-item { display: flex; flex-direction: column; font-size: 0.85rem; min-width: 140px; }
+    .slider-item label { font-weight: 600; margin-bottom: 4px; }
+    .legend { display: flex; justify-content: center; gap: 20px; margin-top: 10px; font-size: 0.85rem; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .line-e { width: 22px; height: 3px; background: #0052cc; display: inline-block; }
+    .line-h { width: 22px; height: 0; border-top: 2px dashed #d9381e; display: inline-block; }
+    .status { margin-top: 10px; font-size: 0.88rem; padding: 8px 12px; border-radius: 6px; background: #eef2ff; color: #1e3a8a; }
+    .status.warn { background: #fef3c7; color: #92400e; }
+    .status.ok { background: #dcfce7; color: #166534; }
+    table.hasil { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 6px; }
+    table.hasil th, table.hasil td { border: 1px solid #d1d5db; padding: 6px 10px; text-align: center; }
+    table.hasil th { background: #f3f4f6; }
+    .catatan { font-size: 0.8rem; color: #6b7280; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Simulasi FDTD 1D: Perambatan Gelombang EM pada 3 Medium</h1>
+    <div class="subtitle" id="stepText">Langkah t = 0</div>
+
+    <canvas id="simCanvas" width="960" height="440"></canvas>
+
+    <div class="legend">
+      <div class="legend-item"><span class="line-e"></span> Medan Listrik E<sub>z</sub>(x, t)</div>
+      <div class="legend-item"><span class="line-h"></span> Medan Magnet H&#771;<sub>y</sub>(x, t)</div>
+    </div>
+
+    <div class="controls">
+      <div class="btn-group">
+        <button id="toggleBtn" class="btn-primary">Jeda</button>
+        <button id="resetBtn" class="btn-secondary">Reset</button>
+        <button id="pulseBtn" class="btn-secondary">Kirim Pulsa</button>
+        <label for="speedSel" style="font-size:0.85rem;font-weight:600;">Kecepatan:</label>
+        <select id="speedSel">
+          <option value="1">1 langkah/frame</option>
+          <option value="2">2 langkah/frame</option>
+          <option value="5" selected>5 langkah/frame</option>
+          <option value="10">10 langkah/frame</option>
+          <option value="20">20 langkah/frame</option>
+        </select>
+      </div>
+
+      <div class="sliders">
+        <div class="slider-item">
+          <label for="n1Input">Medium 1 (n&#8321;): <span id="n1Val">1.00</span></label>
+          <input type="range" id="n1Input" min="1.0" max="2.5" step="0.05" value="1.0" />
+        </div>
+        <div class="slider-item">
+          <label for="n2Input">Medium 2 (n&#8322;): <span id="n2Val">1.50</span></label>
+          <input type="range" id="n2Input" min="1.0" max="3.0" step="0.05" value="1.5" />
+        </div>
+        <div class="slider-item">
+          <label for="n3Input">Medium 3 (n&#8323;): <span id="n3Val">1.33</span></label>
+          <input type="range" id="n3Input" min="1.0" max="2.5" step="0.01" value="1.33" />
+        </div>
+      </div>
+    </div>
+
+    <div class="status" id="statusUkur">Pengukuran: menunggu...</div>
+
+    <h2>Hasil Pengukuran Amplitudo (otomatis)</h2>
+    <table class="hasil" id="tabelHasil">
+      <thead><tr><th>Pulsa</th><th>Analitik (Fresnel)</th><th>Simulasi</th><th>Galat relatif (%)</th></tr></thead>
+      <tbody><tr><td colspan="4">Tekan Reset dan tunggu sampai t = 1500 langkah.</td></tr></tbody>
+    </table>
+    <div id="energiHasil" class="catatan"></div>
+    <div class="btn-group" style="margin-top:10px;">
+      <button id="csvBtn" class="btn-secondary">Unduh data probe (CSV)</button>
+    </div>
+    <div class="catatan">
+      Prosedur: tekan Reset, jangan ubah slider dan jangan tekan Kirim Pulsa sampai pengukuran selesai (t = 1500).
+      Simulasi referensi (medium homogen n&#8321;) dijalankan otomatis secara paralel. Probe A di sel 120, probe B di sel 320.
+    </div>
+  </div>
+
+  <script>
+    // --- 1. PARAMETER SIMULASI ---
+    const Nx = 400;
+    const S = 0.5;          // Bilangan Courant
+    const batas1 = 180;     // Batas Medium 1 - 2
+    const batas2 = 250;     // Batas Medium 2 - 3
+
+    // Parameter pengukuran
+    const PROBE_A = 120;    // medium 1: pulsa datang + pantulan
+    const PROBE_B = 320;    // medium 3: pulsa terkirim
+    const T_UKUR = 1500;    // jumlah langkah yang direkam
+    const AMBANG = 0.01;    // ambang deteksi pulsa (1% dari puncak pulsa datang)
+    const JEDA_KELOMPOK = 80; // puncak yang berjarak <= 80 langkah dianggap satu pulsa (riak dispersi)
+
+    let n1 = 1.0, n2 = 1.5, n3 = 1.33;
+    let eps_r = new Float64Array(Nx);
+    let Ez = new Float64Array(Nx);
+    let Hy = new Float64Array(Nx);
+
+    // Simulasi referensi: medium homogen dengan indeks n1 (tanpa struktur)
+    let eps_ref = new Float64Array(Nx);
+    let EzR = new Float64Array(Nx);
+    let HyR = new Float64Array(Nx);
+    let murRef = 0;
+
+    let murKiri = 0;
+    let murKanan = 0;
+    let t = 0;
+    let pulseStart = 0;
+    let isRunning = true;
+
+    // Rekaman pengukuran
+    let recInc = [], recRef = [], recTrn = [];
+    let ukurValid = true;
+    let ukurSelesai = false;
+    let hasilUkur = null;
+
+    const canvas = document.getElementById("simCanvas");
+    const ctx = canvas.getContext("2d");
+    const stepText = document.getElementById("stepText");
+    const toggleBtn = document.getElementById("toggleBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const pulseBtn = document.getElementById("pulseBtn");
+    const csvBtn = document.getElementById("csvBtn");
+    const speedSel = document.getElementById("speedSel");
+    const statusUkur = document.getElementById("statusUkur");
+    const tabelHasil = document.getElementById("tabelHasil");
+    const energiHasil = document.getElementById("energiHasil");
+
+    const n1Input = document.getElementById("n1Input");
+    const n2Input = document.getElementById("n2Input");
+    const n3Input = document.getElementById("n3Input");
+    const n1Val = document.getElementById("n1Val");
+    const n2Val = document.getElementById("n2Val");
+    const n3Val = document.getElementById("n3Val");
+
+    function updateMedia() {
+      for (let i = 0; i < Nx; i++) {
+        if (i < batas1) eps_r[i] = n1 * n1;
+        else if (i < batas2) eps_r[i] = n2 * n2;
+        else eps_r[i] = n3 * n3;
+        eps_ref[i] = n1 * n1;
+      }
+      const S_kiri = S / n1;
+      const S_kanan = S / n3;
+      murKiri = (S_kiri - 1) / (S_kiri + 1);
+      murKanan = (S_kanan - 1) / (S_kanan + 1);
+      murRef = murKiri; // referensi: n1 di kedua ujung
+    }
+
+    function resetSim() {
+      Ez.fill(0);
+      Hy.fill(0);
+      EzR.fill(0);
+      HyR.fill(0);
+      t = 0;
+      pulseStart = 0;
+      recInc = []; recRef = []; recTrn = [];
+      ukurValid = true;
+      ukurSelesai = false;
+      hasilUkur = null;
+      tabelHasil.querySelector("tbody").innerHTML = '<tr><td colspan="4">Pengukuran berjalan... tunggu sampai t = ' + T_UKUR + ' langkah.</td></tr>';
+      energiHasil.textContent = "";
+      updateMedia();
+    }
+
+    // --- 2. UPDATE FDTD PER LANGKAH WAKTU ---
+    // Satu langkah FDTD untuk sepasang array (Ez, Hy) pada permitivitas eps.
+    function langkahFDTD(E, H, eps, mKiri, mKanan) {
+      const E_old_0 = E[0];
+      const E_old_1 = E[1];
+      const E_old_N1 = E[Nx - 1];
+      const E_old_N2 = E[Nx - 2];
+
+      // Update Medan Magnet Hy
+      for (let i = 0; i < Nx - 1; i++) {
+        H[i] += S * (E[i + 1] - E[i]);
+      }
+
+      // Update Medan Listrik Ez
+      for (let i = 1; i < Nx; i++) {
+        E[i] += (S / eps[i]) * (H[i] - H[i - 1]);
+      }
+
+      // Sumber Pulsa Gaussian (soft source) di grid ke-50
+      const tRel = t - pulseStart;
+      const t0 = 40.0;
+      const spread = 12.0;
+      if (tRel >= 0 && tRel < 150) {
+        E[50] += Math.exp(-0.5 * Math.pow((tRel - t0) / spread, 2));
+      }
+
+      // Mur 1st-Order Absorbing Boundary Condition (ABC)
+      E[0] = E_old_1 + mKiri * (E[1] - E_old_0);
+      E[Nx - 1] = E_old_N2 + mKanan * (E[Nx - 2] - E_old_N1);
+    }
+
+    function stepFDTD() {
+      const mengukur = !ukurSelesai && ukurValid && t < T_UKUR;
+
+      langkahFDTD(Ez, Hy, eps_r, murKiri, murKanan);
+      if (mengukur) {
+        langkahFDTD(EzR, HyR, eps_ref, murRef, murRef);
+        recInc.push(EzR[PROBE_A]);                 // pulsa datang (referensi)
+        recRef.push(Ez[PROBE_A] - EzR[PROBE_A]);   // medan terpantul = struktur - referensi
+        recTrn.push(Ez[PROBE_B]);                  // medan terkirim
+      }
+
+      t++;
+
+      if (mengukur && t >= T_UKUR) {
+        hasilUkur = hitungHasil();
+        tampilkanHasil(hasilUkur);
+        ukurSelesai = true;
+      }
+    }
+
+    // --- 3. ANALISIS PULSA ---
+    function kelompokPulsa(sig, ambang) {
+      const segs = [];
+      let i = 0;
+      while (i < sig.length) {
+        if (Math.abs(sig[i]) > ambang) {
+          let j = i, k = i;
+          while (j < sig.length && Math.abs(sig[j]) > ambang) {
+            if (Math.abs(sig[j]) > Math.abs(sig[k])) k = j;
+            j++;
+          }
+          segs.push({ t: k, v: sig[k] });
+          i = j;
+        } else i++;
+      }
+      const groups = [];
+      for (const s of segs) {
+        const g = groups[groups.length - 1];
+        if (g && s.t - g.tLast <= JEDA_KELOMPOK) {
+          g.tLast = s.t;
+          if (Math.abs(s.v) > Math.abs(g.v)) { g.v = s.v; g.t = s.t; }
+        } else groups.push({ t: s.t, v: s.v, tLast: s.t });
+      }
+      return groups;
+    }
+
+    function hitungHasil() {
+      // nilai n saat pengukuran
+      const a = n1, b = n2, c = n3;
+      const r12 = (a - b) / (a + b);
+      const r23 = (b - c) / (b + c);
+      const t12 = 1 + r12, t21 = 1 - r12, t23 = 1 + r23;
+      const analitik = {
+        pantulan: r12,
+        terkirim: t12 * t23,
+        gema: t12 * r23 * t21
+      };
+
+      let Einc = 0;
+      for (const v of recInc) if (Math.abs(v) > Math.abs(Einc)) Einc = v;
+      const ambang = AMBANG * Math.abs(Einc);
+      const gRef = kelompokPulsa(recRef, ambang);
+      const gTrn = kelompokPulsa(recTrn, ambang);
+
+      const sim = {
+        pantulan: gRef[0] ? gRef[0].v / Einc : null,
+        terkirim: gTrn[0] ? gTrn[0].v / Einc : null,
+        gema: gRef[1] ? gRef[1].v / Einc : null
+      };
+
+      let sInc = 0, sRef = 0, sTrn = 0;
+      for (let i = 0; i < recInc.length; i++) {
+        sInc += recInc[i] * recInc[i];
+        sRef += recRef[i] * recRef[i];
+        sTrn += recTrn[i] * recTrn[i];
+      }
+      const R = sRef / sInc;
+      const T = (c / a) * sTrn / sInc;
+
+      return { n: [a, b, c], Einc, analitik, sim, waktu: { pantulan: gRef[0] && gRef[0].t, terkirim: gTrn[0] && gTrn[0].t, gema: gRef[1] && gRef[1].t }, R, T, jumlahPulsaRef: gRef.length, jumlahPulsaTrn: gTrn.length };
+    }
+
+    function fmt(x, d) {
+      return (x === null || x === undefined || !isFinite(x)) ? "-" : (x >= 0 ? "+" : "") + x.toFixed(d);
+    }
+
+    function tampilkanHasil(h) {
+      const baris = [
+        ["Pantulan pertama", "pantulan"],
+        ["Terkirim pertama", "terkirim"],
+        ["Gema pertama", "gema"]
+      ];
+      let html = "";
+      for (const [nama, kunci] of baris) {
+        const an = h.analitik[kunci];
+        const sm = h.sim[kunci];
+        let galat = "-";
+        if (sm !== null && Math.abs(an) > 1e-3) galat = (Math.abs(sm - an) / Math.abs(an) * 100).toFixed(2);
+        const wkt = h.waktu[kunci];
+        html += "<tr><td>" + nama + (wkt ? " (t&#8776;" + wkt + ")" : "") + "</td><td>" + fmt(an, 4) + "</td><td>" + fmt(sm, 4) + "</td><td>" + galat + "</td></tr>";
+      }
+      tabelHasil.querySelector("tbody").innerHTML = html;
+      energiHasil.innerHTML =
+        "n = (" + h.n[0].toFixed(2) + ", " + h.n[1].toFixed(2) + ", " + h.n[2].toFixed(2) + "); " +
+        "puncak E<sub>inc</sub> = " + h.Einc.toFixed(4) + "; " +
+        "R (energi) = " + h.R.toFixed(4) + "; T (energi) = " + h.T.toFixed(4) + "; " +
+        "R + T = " + (h.R + h.T).toFixed(4) + ". " +
+        "Amplitudo = puncak pulsa / puncak E<sub>inc</sub>. Pulsa kecil (&lt; 1% E<sub>inc</sub>) tidak dihitung.";
+    }
+
+    function unduhCSV() {
+      if (recInc.length === 0) return;
+      let s = "t,E_inc,E_pantul,E_terkirim\n";
+      for (let i = 0; i < recInc.length; i++) {
+        s += i + "," + recInc[i].toFixed(6) + "," + recRef[i].toFixed(6) + "," + recTrn[i].toFixed(6) + "\n";
+      }
+      const blob = new Blob([s], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "data_probe_fdtd.csv";
+      a.click();
+    }
+
+    function ubahStatus() {
+      if (!ukurValid) {
+        statusUkur.className = "status warn";
+        statusUkur.textContent = "Pengukuran tidak valid (slider diubah atau pulsa tambahan dikirim). Tekan Reset.";
+      } else if (ukurSelesai) {
+        statusUkur.className = "status ok";
+        statusUkur.textContent = "Pengukuran selesai (t = " + T_UKUR + " langkah). Hasil ada pada tabel di bawah.";
+      } else {
+        statusUkur.className = "status";
+        statusUkur.textContent = "Pengukuran berjalan: t = " + Math.min(t, T_UKUR) + " / " + T_UKUR + " langkah";
+      }
+    }
+
+    // --- 4. RENDER GRAFIK ---
+    function draw() {
+      const W = canvas.width;
+      const H = canvas.height;
+      const pad = { left: 65, right: 25, top: 20, bottom: 48 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const xToPx = (x) => pad.left + (x / Nx) * plotW;
+      const yToPx = (y) => pad.top + ((1.25 - y) / 2.5) * plotH;
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Arsiran 3 medium
+      ctx.fillStyle = "rgba(240, 244, 248, 0.8)";
+      ctx.fillRect(xToPx(0), pad.top, xToPx(batas1) - xToPx(0), plotH);
+
+      ctx.fillStyle = "rgba(204, 224, 255, 0.65)";
+      ctx.fillRect(xToPx(batas1), pad.top, xToPx(batas2) - xToPx(batas1), plotH);
+
+      ctx.fillStyle = "rgba(217, 242, 230, 0.7)";
+      ctx.fillRect(xToPx(batas2), pad.top, xToPx(Nx) - xToPx(batas2), plotH);
+
+      // Grid horizontal & sumbu Y
+      ctx.strokeStyle = "#d1d5db";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.fillStyle = "#374151";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+
+      for (let y = -1.0; y <= 1.01; y += 0.5) {
+        const py = yToPx(y);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+        ctx.fillText(y.toFixed(1), pad.left - 8, py);
+      }
+
+      // Grid vertikal & sumbu X
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let x = 0; x <= Nx; x += 50) {
+        const px = xToPx(x);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+        ctx.fillText(x.toString(), px, pad.top + plotH + 8);
+      }
+
+      // Garis batas antar medium
+      ctx.strokeStyle = "#6b7280";
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 4]);
+      [batas1, batas2].forEach((b) => {
+        ctx.beginPath();
+        ctx.moveTo(xToPx(b), pad.top);
+        ctx.lineTo(xToPx(b), pad.top + plotH);
+        ctx.stroke();
+      });
+
+      // Penanda probe A dan B
+      ctx.strokeStyle = "#9333ea";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      [[PROBE_A, "A"], [PROBE_B, "B"]].forEach(([p, nama]) => {
+        ctx.beginPath();
+        ctx.moveTo(xToPx(p), pad.top);
+        ctx.lineTo(xToPx(p), pad.top + plotH);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#9333ea";
+      ctx.font = "bold 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      ctx.fillText("A", xToPx(PROBE_A), pad.top + plotH - 4);
+      ctx.fillText("B", xToPx(PROBE_B), pad.top + plotH - 4);
+
+      // Kotak label tiap medium
+      function drawLabel(xCenter, lines) {
+        const px = xToPx(xCenter);
+        const py = pad.top + 14;
+        ctx.font = "bold 12px sans-serif";
+        const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+        const boxW = maxW + 16;
+        const boxH = lines.length * 16 + 10;
+
+        ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.strokeStyle = "#9ca3af";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(px - boxW / 2, py, boxW, boxH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#111827";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, px, py + 6 + idx * 16);
+        });
+      }
+
+      drawLabel(batas1 / 2, ["Medium 1 (Udara)", `n₁ = ${n1.toFixed(2)}`]);
+      drawLabel((batas1 + batas2) / 2, ["Medium 2", "(Kaca/Polimer)", `n₂ = ${n2.toFixed(2)}`]);
+      drawLabel((batas2 + Nx) / 2, ["Medium 3 (Air)", `n₃ = ${n3.toFixed(2)}`]);
+
+      // Plot Medan Magnet Hy (merah putus-putus)
+      ctx.strokeStyle = "rgba(217, 56, 30, 0.85)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (let i = 0; i < Nx; i++) {
+        const px = xToPx(i);
+        const py = yToPx(Hy[i]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Plot Medan Listrik Ez (biru solid)
+      ctx.strokeStyle = "#0052cc";
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      for (let i = 0; i < Nx; i++) {
+        const px = xToPx(i);
+        const py = yToPx(Ez[i]);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+
+      // Bingkai plot
+      ctx.strokeStyle = "#374151";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      // Label sumbu X dan Y
+      ctx.fillStyle = "#1f2937";
+      ctx.font = "bold 13px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Posisi Grid (x)", pad.left + plotW / 2, H - 18);
+
+      ctx.save();
+      ctx.translate(18, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("Amplitudo Medan Ternormalisasi", 0, 0);
+      ctx.restore();
+
+      stepText.textContent = `Langkah t = ${t}`;
+      ubahStatus();
+    }
+
+    // --- 5. LOOP ANIMASI & KONTROL ---
+    function animate() {
+      if (isRunning) {
+        const k = parseInt(speedSel.value, 10) || 1;
+        for (let i = 0; i < k; i++) stepFDTD();
+      }
+      draw();
+      requestAnimationFrame(animate);
+    }
+
+    toggleBtn.addEventListener("click", () => {
+      isRunning = !isRunning;
+      toggleBtn.textContent = isRunning ? "Jeda" : "Lanjutkan";
+    });
+
+    resetBtn.addEventListener("click", () => {
+      resetSim();
+    });
+
+    pulseBtn.addEventListener("click", () => {
+      if (t > 0 && !ukurSelesai) ukurValid = false;
+      pulseStart = t;
+    });
+
+    csvBtn.addEventListener("click", unduhCSV);
+
+    function sliderBerubah() {
+      if (t > 0 && !ukurSelesai) ukurValid = false;
+      updateMedia();
+    }
+
+    n1Input.addEventListener("input", (e) => {
+      n1 = parseFloat(e.target.value);
+      n1Val.textContent = n1.toFixed(2);
+      sliderBerubah();
+    });
+    n2Input.addEventListener("input", (e) => {
+      n2 = parseFloat(e.target.value);
+      n2Val.textContent = n2.toFixed(2);
+      sliderBerubah();
+    });
+    n3Input.addEventListener("input", (e) => {
+      n3 = parseFloat(e.target.value);
+      n3Val.textContent = n3.toFixed(2);
+      sliderBerubah();
+    });
+
+    resetSim();
+    animate();
+  </script>
+</body>
+</html>
